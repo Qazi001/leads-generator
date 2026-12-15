@@ -23,7 +23,8 @@ const CONFIG = {
 
 // Column numbers (1-based) - must match the sheet layout
 const COL = {
-  EMAIL_FLAG: 3, NAME: 4, DOMAIN_SITE: 8, EMAIL: 13, PRIORITY: 19,
+  EMAIL_FLAG: 3, NAME: 4, CITY: 6, SITE: 8, ISSUES: 12, CONCEPT: 20, FEATURE: 27, BOT: 28,
+  EMAIL: 13, PRIORITY: 19,
   SUBJECT: 21, BODY: 22, STATUS: 24, NOTES: 25, DOMAIN: 26,
   EMAILED_ON: 31, FOLLOWUP_ON: 32, REPLY: 33
 };
@@ -33,6 +34,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Outreach')
     .addItem('1) Setup daily automation (run once)', 'setup')
     .addItem('Send a test email to myself', 'sendTestEmail')
+    .addItem('Send a test follow-up to myself', 'sendTestFollowUp')
     .addSeparator()
     .addItem('Run today\'s outreach now', 'dailyRun')
     .addItem('Only check replies', 'checkReplies')
@@ -66,8 +68,17 @@ function sendTestEmail() {
   const sh = SpreadsheetApp.getActive().getSheetByName(CONFIG.TABS[0]);
   const row = sh.getRange(2, 1, 1, LAST_COL).getValues()[0];
   GmailApp.sendEmail(CONFIG.SENDER, '[TEST] ' + row[COL.SUBJECT - 1], ensurePortfolio_(row[COL.BODY - 1]),
-    { name: CONFIG.SENDER_NAME });
+    { name: CONFIG.SENDER_NAME, htmlBody: firstHtml_(row) });
   SpreadsheetApp.getUi().alert('Test email sent to ' + CONFIG.SENDER + '. Check your inbox.');
+}
+
+function sendTestFollowUp() {
+  assertSender_();
+  const sh = SpreadsheetApp.getActive().getSheetByName(CONFIG.TABS[0]);
+  const row = sh.getRange(2, 1, 1, LAST_COL).getValues()[0];
+  GmailApp.sendEmail(CONFIG.SENDER, '[TEST] Re: ' + row[COL.SUBJECT - 1], 'Follow-up test (HTML version)',
+    { name: CONFIG.SENDER_NAME, htmlBody: followHtml_(row) });
+  SpreadsheetApp.getUi().alert('Test follow-up sent to ' + CONFIG.SENDER + '.');
 }
 
 function dailyRun() {
@@ -126,7 +137,7 @@ function sendNewEmails(budget) {
   queue.forEach(job => {
     try {
       GmailApp.sendEmail(job.to, job.r[COL.SUBJECT - 1], ensurePortfolio_(job.r[COL.BODY - 1]),
-        { name: CONFIG.SENDER_NAME });
+        { name: CONFIG.SENDER_NAME, htmlBody: firstHtml_(job.r) });
       job.sh.getRange(job.row, COL.STATUS).setValue('Emailed');
       job.sh.getRange(job.row, COL.EMAILED_ON).setValue(stamp_());
       sent++;
@@ -163,7 +174,8 @@ function sendFollowUps(budget) {
         'Would that be useful?\n\nBest regards,\nQazi Farhan\nFull-Stack Developer (websites & AI chatbots)\n' +
         CONFIG.PORTFOLIO + '\n\nP.S. If this isn\'t for you, just reply "no thanks" and I won\'t email again.';
       try {
-        GmailApp.sendEmail(to, 'Re: ' + r[COL.SUBJECT - 1], body, { name: CONFIG.SENDER_NAME });
+        GmailApp.sendEmail(to, 'Re: ' + r[COL.SUBJECT - 1], body,
+          { name: CONFIG.SENDER_NAME, htmlBody: followHtml_(r) });
         sh.getRange(i + 2, COL.STATUS).setValue('Follow-up sent');
         sh.getRange(i + 2, COL.FOLLOWUP_ON).setValue(stamp_());
         sent++;
@@ -203,4 +215,117 @@ function checkReplies() {
       }
     });
   });
+}
+
+// ---------- email design (HTML) ----------
+// Plain-text version (column V) is always sent too, for mail apps that do not show HTML.
+const C = { ink: '#1f2933', soft: '#52606d', line: '#e4e7eb', bg: '#f5f3ef', accent: '#0f766e', warm: '#b45309' };
+
+function esc_(t) {
+  return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function btn_(href, label, solid) {
+  const st = solid
+    ? 'background:' + C.accent + ';color:#ffffff;border:1px solid ' + C.accent + ';'
+    : 'background:#ffffff;color:' + C.accent + ';border:1px solid ' + C.accent + ';';
+  return '<a href="' + esc_(href) + '" style="' + st + 'display:inline-block;padding:11px 20px;border-radius:6px;' +
+    'font-weight:600;font-size:14px;text-decoration:none;margin:4px 8px 4px 0">' + esc_(label) + '</a>';
+}
+function p_(html, extra) {
+  return '<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:' + C.ink + ';' + (extra || '') + '">' + html + '</p>';
+}
+function shell_(inner) {
+  return '<!DOCTYPE html><html><body style="margin:0;padding:0;background:' + C.bg + '">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + C.bg + ';padding:24px 12px">' +
+    '<tr><td align="center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;' +
+    'border:1px solid ' + C.line + ';border-radius:10px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif">' +
+    '<tr><td style="padding:18px 32px;border-bottom:1px solid ' + C.line + '">' +
+    '<span style="font-size:13px;letter-spacing:.04em;color:' + C.soft + '"><b style="color:' + C.ink + '">Qazi Farhan</b>' +
+    ' &nbsp;·&nbsp; Websites &amp; AI chatbots</span></td></tr>' +
+    '<tr><td style="padding:28px 32px 8px">' + inner + '</td></tr>' +
+    '</table></td></tr></table></body></html>';
+}
+function signature_() {
+  return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 20px"><tr>' +
+    '<td width="44" style="width:44px;vertical-align:middle"><div style="width:44px;height:44px;line-height:44px;' +
+    'border-radius:50%;background:' + C.accent + ';color:#fff;font-weight:700;font-size:15px;text-align:center">QF</div></td>' +
+    '<td style="padding-left:12px;font-size:14px;line-height:1.5;color:' + C.ink + '">' +
+    '<b>Qazi Farhan</b><br><span style="color:' + C.soft + '">Full-Stack Developer · websites &amp; AI chatbots</span><br>' +
+    '<a href="' + CONFIG.PORTFOLIO + '" style="color:' + C.accent + ';text-decoration:none">' +
+    CONFIG.PORTFOLIO.replace(/^https?:\/\//, '') + '</a></td></tr></table>';
+}
+function footer_(text) {
+  return '<p style="margin:0;padding:16px 0 24px;border-top:1px solid ' + C.line + ';font-size:12px;line-height:1.5;color:' +
+    C.soft + '">' + text + '</p>';
+}
+
+function firstHtml_(r) {
+  const name = esc_(r[COL.NAME - 1]), dom = esc_(r[COL.DOMAIN - 1]), city = esc_(r[COL.CITY - 1]);
+  const site = String(r[COL.SITE - 1] || '');
+  const concept = String(r[COL.CONCEPT - 1] || '').trim();
+  const feature = esc_(r[COL.FEATURE - 1] || 'online enquiries/booking and clear service pages');
+  const bot = esc_(r[COL.BOT - 1] || 'your services, opening hours and bookings');
+  const issues = String(r[COL.ISSUES - 1] || '').split('\n').map(l => l.replace(/^-\s*/, '').trim()).filter(Boolean);
+
+  const list = issues.map((t, k) =>
+    '<tr><td style="vertical-align:top;padding:7px 10px 7px 0"><span style="display:inline-block;width:8px;height:8px;' +
+    'border-radius:4px;background:' + C.warm + ';margin-top:7px"></span></td>' +
+    '<td style="padding:7px 0;font-size:14px;line-height:1.5;color:' + C.ink + ';' +
+    (k < issues.length - 1 ? 'border-bottom:1px solid #f3e3c7' : '') + '">' +
+    esc_(t) + '</td></tr>').join('');
+
+  let h = p_('Hi ' + name + ' team,');
+  h += p_('I came across <a href="' + esc_(site) + '" style="color:' + C.accent + '">' + dom + '</a> while looking at local ' +
+    'businesses in ' + city + ', and noticed a few things that are probably costing you customers:');
+  if (list) {
+    h += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#fffbf5;' +
+      'border:1px solid #f3e3c7;border-radius:8px;padding:6px 16px">' +
+      '<tr><td colspan="2" style="padding:8px 0 4px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;' +
+      'color:' + C.warm + '">What I noticed on ' + dom + '</td></tr>' + list + '</table>';
+  }
+  if (concept) {
+    h += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border:1px solid ' +
+      C.line + ';border-radius:8px"><tr><td style="padding:18px 20px">' +
+      '<div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:' + C.accent +
+      ';margin-bottom:6px">Made for you</div>' +
+      '<div style="font-size:15px;line-height:1.5;color:' + C.ink + ';margin-bottom:12px">I\'ve already put together a homepage ' +
+      'concept to show what your new site could look like.</div>' + btn_(concept, 'View your homepage concept →', true) +
+      '</td></tr></table>';
+  }
+  h += p_('I\'m Qazi Farhan, a full-stack developer. I build fast, modern, mobile-friendly websites for local businesses, with ' +
+    feature + '.');
+  h += '<div style="margin:0 0 22px">' + btn_(CONFIG.PORTFOLIO, 'See my work', !concept) + '</div>';
+  h += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:#ecfdf5;' +
+    'border:1px solid #a7f3d0;border-radius:8px"><tr>' +
+    '<td style="padding:16px 0 16px 18px;vertical-align:top;font-size:24px;width:36px">🎁</td>' +
+    '<td style="padding:16px 18px 16px 10px;font-size:14px;line-height:1.55;color:' + C.ink + '">' +
+    '<b style="color:#065f46">Complimentary gift: your own AI chatbot</b><br>If we work together on your new website, I\'ll ' +
+    'also build you an AI chatbot, free of charge. It answers customer questions about ' + bot + ' 24/7 and captures ' +
+    'enquiries while you\'re busy.</td></tr></table>';
+  h += p_('<b>Would you be open to a quick 10-minute call this week?</b> Just reply to this email with a time that suits you.' +
+    (concept ? '' : ' I\'m also happy to send a free homepage mock-up first, so you can see the difference before deciding anything.'));
+  h += p_('Best regards,', 'margin-bottom:6px');
+  h += signature_();
+  h += footer_('P.S. If this isn\'t of interest, just reply "no thanks" and I won\'t contact you again.');
+  return shell_(h);
+}
+
+function followHtml_(r) {
+  const name = esc_(r[COL.NAME - 1]), dom = esc_(r[COL.DOMAIN - 1]);
+  const concept = String(r[COL.CONCEPT - 1] || '').trim();
+  let h = p_('Hi ' + name + ' team,');
+  h += p_('Just a quick follow-up on my email about <b>' + dom + '</b>. I know you\'re busy, so I\'ll keep it short.');
+  h += p_(concept
+    ? 'The homepage concept I made for you is still live, so you can have a look whenever you have a minute:'
+    : 'I\'d be happy to put together a free homepage mock-up for you, so you can see what a modern, mobile-friendly version ' +
+      'of your site would look like. There\'s no cost and no obligation.');
+  h += '<div style="margin:0 0 20px">' + (concept ? btn_(concept, 'View your homepage concept →', true) : '') +
+    btn_(CONFIG.PORTFOLIO, 'See my work', !concept) + '</div>';
+  h += p_('And if we end up working together, the <b>AI chatbot is still yours as a complimentary gift</b>.');
+  h += p_('Would that be useful?');
+  h += p_('Best regards,', 'margin-bottom:6px');
+  h += signature_();
+  h += footer_('P.S. If this isn\'t for you, just reply "no thanks" and I won\'t email again.');
+  return shell_(h);
 }
