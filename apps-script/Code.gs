@@ -284,7 +284,7 @@ function demoBox_(name) {
 function firstHtml_(r) {
   const name = esc_(r[COL.NAME - 1]), dom = esc_(r[COL.DOMAIN - 1]), city = esc_(r[COL.CITY - 1]);
   const site = String(r[COL.SITE - 1] || '');
-  const concept = String(r[COL.CONCEPT - 1] || '').trim();
+  const concept = '';  // never send a ready-made concept: offer a demo, build it only when they ask
   const feature = esc_(r[COL.FEATURE - 1] || 'online enquiries/booking and clear service pages');
   const bot = esc_(r[COL.BOT - 1] || 'your services, opening hours and bookings');
   const issues = String(r[COL.ISSUES - 1] || '').split('\n').map(l => l.replace(/^-\s*/, '').trim()).filter(Boolean);
@@ -336,7 +336,7 @@ function firstHtml_(r) {
 
 function followHtml_(r) {
   const name = esc_(r[COL.NAME - 1]), dom = esc_(r[COL.DOMAIN - 1]);
-  const concept = String(r[COL.CONCEPT - 1] || '').trim();
+  const concept = '';  // never send a ready-made concept: offer a demo, build it only when they ask
   let h = p_('Hi ' + name + ' team,');
   h += p_('Just a quick follow-up on my email about <b>' + dom + '</b>. I know you\'re busy, so I\'ll keep it short.');
   if (concept) {
