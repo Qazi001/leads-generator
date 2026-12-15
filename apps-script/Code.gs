@@ -13,6 +13,7 @@ const CONFIG = {
   SENDER: 'qazi.awkum@gmail.com',
   SENDER_NAME: 'Qazi Farhan',
   PORTFOLIO: 'https://qazifarhan.vercel.app',
+  LOGO: 'https://raw.githubusercontent.com/Qazi001/leads-generator/main/assets/logo.png',
   DAILY_LIMIT: 20,
   FOLLOWUP_AFTER_DAYS: 4,
   TABS: ['UK Leads', 'USA Leads', 'Canada Leads', 'UAE Leads'],
@@ -237,7 +238,7 @@ function btn_(href, label, solid) {
     ? 'background:' + C.accent + ';color:#ffffff;border:1px solid ' + C.accent + ';'
     : 'background:#ffffff;color:' + C.accent + ';border:1px solid ' + C.accent + ';';
   return '<a href="' + esc_(href) + '" style="' + st + 'display:inline-block;padding:11px 20px;border-radius:6px;' +
-    'font-weight:600;font-size:14px;text-decoration:none;margin:4px 8px 4px 0">' + esc_(label) + '</a>';
+    'font-weight:600;font-size:14px;text-decoration:none;margin:4px 8px 4px 0">' + label + '</a>';  // label: fixed text
 }
 function p_(html, extra) {
   return '<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:' + C.ink + ';' + (extra || '') + '">' + html + '</p>';
@@ -249,17 +250,19 @@ function shell_(inner) {
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;' +
     'border:1px solid ' + C.line + ';border-radius:10px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif">' +
     '<tr><td style="padding:18px 32px;border-bottom:1px solid ' + C.line + '">' +
-    '<span style="font-size:13px;letter-spacing:.04em;color:' + C.soft + '"><b style="color:' + C.ink + '">Qazi Farhan</b>' +
-    ' &nbsp;·&nbsp; Websites &amp; AI chatbots</span></td></tr>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:middle;padding-right:10px">' +
+    '<img src="' + CONFIG.LOGO + '" width="26" height="26" alt="QF" style="display:block;border:0;border-radius:6px"></td>' +
+    '<td style="vertical-align:middle;font-size:13px;letter-spacing:.04em;color:' + C.soft + '"><b style="color:' + C.ink +
+    '">Qazi Farhan</b> &nbsp;&middot;&nbsp; Websites &amp; AI chatbots</td></tr></table></td></tr>' +
     '<tr><td style="padding:28px 32px 8px">' + inner + '</td></tr>' +
     '</table></td></tr></table></body></html>';
 }
 function signature_() {
   return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 20px"><tr>' +
-    '<td width="44" style="width:44px;vertical-align:middle"><div style="width:44px;height:44px;line-height:44px;' +
-    'border-radius:50%;background:' + C.accent + ';color:#fff;font-weight:700;font-size:15px;text-align:center">QF</div></td>' +
+    '<td width="48" style="width:48px;vertical-align:middle"><img src="' + CONFIG.LOGO + '" width="48" height="48" alt="QF" ' +
+    'style="display:block;width:48px;height:48px;border:0;border-radius:11px"></td>' +
     '<td style="padding-left:12px;font-size:14px;line-height:1.5;color:' + C.ink + '">' +
-    '<b>Qazi Farhan</b><br><span style="color:' + C.soft + '">Full-Stack Developer · websites &amp; AI chatbots</span><br>' +
+    '<b>Qazi Farhan</b><br><span style="color:' + C.soft + '">Full-Stack Developer &middot; websites &amp; AI chatbots</span><br>' +
     '<a href="' + CONFIG.PORTFOLIO + '" style="color:' + C.accent + ';text-decoration:none">' +
     CONFIG.PORTFOLIO.replace(/^https?:\/\//, '') + '</a></td></tr></table>';
 }
@@ -278,7 +281,7 @@ function demoBox_(name) {
     '<div style="font-size:15px;line-height:1.5;color:' + C.ink + ';margin-bottom:12px">Would you like to see what your new ' +
     'website could look like? I can design a <b>free homepage demo for ' + esc_(name) + '</b> using your own photos and ' +
     'details, before you decide anything. Just reply <b>"demo"</b> and I\'ll send it over within 2-3 days.</div>' +
-    btn_(mail, 'Yes, send me the free demo →', true) + '</td></tr></table>';
+    btn_(mail, 'Yes, send me the free demo &rarr;', true) + '</td></tr></table>';
 }
 
 function firstHtml_(r) {
@@ -311,7 +314,7 @@ function firstHtml_(r) {
       '<div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:' + C.accent +
       ';margin-bottom:6px">Made for you</div>' +
       '<div style="font-size:15px;line-height:1.5;color:' + C.ink + ';margin-bottom:12px">I\'ve already put together a homepage ' +
-      'concept to show what your new site could look like.</div>' + btn_(concept, 'View your homepage concept →', true) +
+      'concept to show what your new site could look like.</div>' + btn_(concept, 'View your homepage concept &rarr;', true) +
       '</td></tr></table>';
   }
   h += p_('I\'m Qazi Farhan, a full-stack developer. I build fast, modern, mobile-friendly websites for local businesses, with ' +
@@ -320,7 +323,7 @@ function firstHtml_(r) {
   if (!concept) h += demoBox_(r[COL.NAME - 1]);
   h += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:#ecfdf5;' +
     'border:1px solid #a7f3d0;border-radius:8px"><tr>' +
-    '<td style="padding:16px 0 16px 18px;vertical-align:top;font-size:24px;width:36px">🎁</td>' +
+    '<td style="padding:16px 0 16px 18px;vertical-align:top;font-size:24px;width:36px">&#127873;</td>' +
     '<td style="padding:16px 18px 16px 10px;font-size:14px;line-height:1.55;color:' + C.ink + '">' +
     '<b style="color:#065f46">Complimentary gift: your own AI chatbot</b><br>If we work together on your new website, I\'ll ' +
     'also build you an AI chatbot, free of charge. It answers customer questions about ' + bot + ' 24/7 and captures ' +
@@ -341,7 +344,7 @@ function followHtml_(r) {
   h += p_('Just a quick follow-up on my email about <b>' + dom + '</b>. I know you\'re busy, so I\'ll keep it short.');
   if (concept) {
     h += p_('The homepage concept I made for you is still live, so you can have a look whenever you have a minute:');
-    h += '<div style="margin:0 0 20px">' + btn_(concept, 'View your homepage concept →', true) +
+    h += '<div style="margin:0 0 20px">' + btn_(concept, 'View your homepage concept &rarr;', true) +
       btn_(CONFIG.PORTFOLIO, 'See my work', false) + '</div>';
   } else {
     h += demoBox_(r[COL.NAME - 1]);
