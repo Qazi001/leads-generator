@@ -24,9 +24,33 @@ CUTOFF = 2025  # anything showing 2025 or later is treated as recently updated
 
 NOT_OWN_SITE = re.compile(r'\.(edu|gov|ac\.uk|nhs\.uk)(/|$)|facebook\.com|instagram\.com|linktr\.ee|onescreener|'
                           r'singleplatform|restaurants-world|importantlocalbusinesses|listingloon|yelp\.|tripadvisor|'
-                          r'google\.|ubereats|deliveroo|talabat|zomato|justeat|doordash|grubhub|booksy|fresha|treatwell')
+                          r'google\.|ubereats|deliveroo|talabat|zomato|justeat|doordash|grubhub|booksy|fresha|treatwell|'
+                          r'gosnappy|bbqdigest|//locations\.|timhortons|starbucks|mcdonalds|subway\.com|eatx\.com|menufy|toasttab|square\.site|order\.online|wheree|cylex')
 BAD_EMAIL = re.compile(r'localhost|example\.|sentry|wixpress|@(domain|email|yourdomain|test)\.|\.(png|jpe?g|gif|webp|svg)$|'
-                       r'^(noreply|no-reply|webmaster@.*wordpress)', re.I)
+                       r'^(noreply|no-reply|webmaster@.*wordpress)|^(hiring|jobs|careers|recruit\w*|privacy|abuse|postmaster)@|'
+                       r'^(sales|info|admin|contact|support|hello)@(gmail|hotmail|yahoo|outlook)\.|'
+                       r'@(webware\.io|hastech\.|.*\.company$)', re.I)
+FREEMAIL = re.compile(r'@(gmail|googlemail|hotmail|yahoo|outlook|live|icloud|aol|msn|ymail)\.', re.I)
+AR_CITY = {'دبي': 'Dubai', 'أبو ظبي': 'Abu Dhabi', 'ابوظبي': 'Abu Dhabi', 'أبوظبي': 'Abu Dhabi', 'الشارقة': 'Sharjah',
+           'عجمان': 'Ajman', 'العين': 'Al Ain', 'رأس الخيمة': 'Ras Al Khaimah', 'الفجيرة': 'Fujairah'}
+
+
+def tokens(name):
+    return [t for t in re.findall(r'[a-z0-9]+', (name or '').lower()) if len(t) >= 3 and t not in
+            ('the', 'and', 'restaurant', 'cafe', 'salon', 'bar', 'grill', 'shop', 'ltd', 'inc', 'llc', 'beauty', 'hair')]
+
+
+def foreign(u):  # site on another country's domain, e.g. a Saudi .sa site for a Dubai branch
+    d = dom(u)
+    return bool(re.search(r'\.(sa|qa|kw|bh|om|eg|in|pk)$', d)) and COUNTRY != 'US'
+
+
+def valid_wa(n):
+    n = re.sub(r'^00', '', n)
+    if COUNTRY == 'UK' and n.startswith('07') and len(n) == 11: n = '44' + n[1:]
+    if COUNTRY == 'UAE' and n.startswith('05') and len(n) == 10: n = '971' + n[1:]
+    if re.fullmatch(r'447\d{9}|9715\d{8}|1\d{10}', n): return n
+    return ''
 
 
 def dom(u):
@@ -134,6 +158,7 @@ def evidence(x, r):
 def make_row(x, r, batch):
     from datetime import date
     ev, yr = evidence(x, r)
+    if yr and yr < 2000: ev, yr = '', None  # e.g. '92' in an email address, not a real date
     iss = [i for i in raw_issues(x) if not i.startswith(('Footer copyright', 'Sitemap last', 'Server Last'))]
     final = x['final']
     if 'suspendedpage' in final: iss.insert(0, 'Hosting account SUSPENDED')
@@ -144,26 +169,32 @@ def make_row(x, r, batch):
         if '@' in e and len(e) < 60 and not BAD_EMAIL.search(e) and e not in emails: emails.append(e)
     site_dom = dom(final)
     if 'PARKED' in ' '.join(iss): emails = []  # parked pages show someone else's details
-    own = [e for e in emails if site_dom.split('.')[0] in e.split('@')[1]]
+    toks = tokens(x['name']) + [site_dom.split('.')[0]]
+    own = [e for e in emails if any(t in e.split('@')[1] for t in toks)]
+    emails = [e for e in emails if e in own or FREEMAIL.search(e)]  # drop vendor / other-business domains
+    nm0 = re.sub(r'[^a-z0-9]', '', x['name'].lower())
+    if not any(t in site_dom for t in tokens(x['name'])) and nm0[:5] not in site_dom.replace('-', ''):
+        emails = [e for e in emails if any(t in e for t in toks)]  # site may not be theirs: keep only clearly-theirs emails
     emails = (own + [e for e in emails if e not in own])[:2]
     phones = []
     for p in ([x['phone']] if x.get('phone') else []) + (x.get('phones') or []) + (r.get('tel') or []) + (r.get('text_phones') or []):
         for pp in re.split(r'[;,/]', p):
             q = fmt_phone(pp.strip())
             if q and q not in phones: phones.append(q)
-    wa_found = list(dict.fromkeys((r.get('wa') or []) + (x.get('wa') or []) + (r.get('wa_text') or [])))
+    wa_found = []
+    for w in (r.get('wa') or []) + (x.get('wa') or []) + (r.get('wa_text') or []):
+        n = valid_wa(re.sub(r'\D', '', re.sub(r'.*(?:phone=|wa\.me/)', '', w)))
+        if n and n not in wa_found: wa_found.append(n)
     if wa_found: iss = [i for i in iss if not i.startswith('No WhatsApp')]
     mob = [p for p in phones if is_mobile(p)]
     wnum = wad = ''
     if wa_found:
-        n = re.sub(r'\D', '', re.sub(r'.*(?:phone=|wa\.me/)', '', wa_found[0]))
-        if COUNTRY == 'UK' and n.startswith('07'): n = '44' + n[1:]
-        if COUNTRY == 'UAE' and n.startswith('05'): n = '971' + n[1:]
-        wstat, wnum, wad = 'CONFIRMED: WhatsApp listed on site', n, (n if len(n) >= 10 else '')
+        n = wa_found[0]
+        wstat, wnum, wad = 'CONFIRMED: WhatsApp listed on site', '+' + n, n
     elif mob:
         wstat, wnum, wad = f'LIKELY: {COUNTRY} mobile number (verify on WhatsApp)', mob[0], wa_digits(mob[0])
     else:
-        wstat = 'Not listed on site (US: call or email)' if COUNTRY in ('US', 'Canada') else 'No WhatsApp / mobile found (landline only)'
+        wstat = f'Not listed on site ({COUNTRY}: call or email)' if COUNTRY in ('US', 'Canada') else 'No WhatsApp / mobile found (landline only)'
     pts = []
     if yr and yr <= CUTOFF - 3: pts.append(f'The latest date on the site is {yr}, so visitors may think the business is no longer active or the info is out of date')
     elif yr: pts.append(f"The site hasn't been updated since {yr}, and it shows")
@@ -182,6 +213,8 @@ def make_row(x, r, batch):
     severe = any(s in ' '.join(iss) for s in ('SUSPENDED', 'PARKED', 'No HTTPS', 'Not mobile', 'Invalid', 'Flash'))
     pr = 'High' if (outd and outd >= 5) or severe else ('Medium' if (outd and outd >= 3) or len(iss) >= 4 else 'Low')
     city = x.get('city') or x['region'].split('-', 1)[1]
+    city = AR_CITY.get(city.strip(), city)
+    if re.search(r'[\u0600-\u06ff]', city): city = x['region'].split('-', 1)[1]
     addr = ', '.join(p for p in [x.get('street'), x.get('city'), x.get('postcode')] if p)
     contact = x.get('contact_url') or ''
     if re.search(r'\.(css|js|png|jpg)(\?|$)|share=|wp-content|/feed', contact): contact = ''
@@ -189,6 +222,9 @@ def make_row(x, r, batch):
     note = ''
     if 'SUSPENDED' in ' '.join(iss): note = 'Website suspended - check on Google Maps that they are still open'
     if 'PARKED' in ' '.join(iss): note = 'Domain parked - call first to check they are still open'
+    nm = re.sub(r'[^a-z0-9]', '', x['name'].lower())
+    if not note and not any(t in site_dom for t in tokens(x['name'])) and nm[:5] not in site_dom.replace('-', ''):
+        note = 'Check the website really belongs to this business (name and domain differ)'
     # 30 columns A..AD; None = column filled by a sheet formula
     return [None, batch, 'YES' if has_email else 'NO', name, CAT.get(x['cat'], (x['cat'] or 'Business').replace('_', ' ').title()),
             city, addr, final, ev or 'No date shown on site (issues below)', yr or '', outd,
@@ -210,7 +246,10 @@ def main():
     if EXCL_FILE and os.path.exists(EXCL_FILE):
         exclude = {dom('http://' + l.strip()) for l in open(EXCL_FILE) if l.strip()}
     pool, seen = [], set(exclude)
-    while len(pool) < TARGET * 1.4 and state[COUNTRY] < len(cities):
+    if os.environ.get('REBUILD'):  # re-make rows from the saved pool, no new fetching
+        pool = [x for x in json.load(open(f'data/pool_{COUNTRY}.json'))['X']
+                if dom(x['final']) not in exclude and not NOT_OWN_SITE.search(x['final']) and not foreign(x['final'])]
+    while not os.environ.get('REBUILD') and len(pool) < TARGET * 1.4 and state[COUNTRY] < len(cities):
         cname, s, w, n, e = cities[state[COUNTRY]]
         tag = re.sub(r'\W+', '_', f'{COUNTRY}_{cname}')
         osm, aud = f'data/osm_{tag}.json', f'data/audit_{tag}.json'
@@ -224,11 +263,11 @@ def main():
         for x in json.load(open(aud)):
             x['final'] = x.get('final') or x['website']
             d = dom(x['final'])
-            if not x.get('name') or d in seen or NOT_OWN_SITE.search(x['final']) or not qualifies(x): continue
+            if not x.get('name') or d in seen or NOT_OWN_SITE.search(x['final']) or foreign(x['final']) or not qualifies(x): continue
             seen.add(d); pool.append(x)
         print(f'{COUNTRY}: after {cname} pool={len(pool)}', flush=True)
     json.dump({'X': pool}, open(f'data/pool_{COUNTRY}.json', 'w'))
-    run(['node', 'verify.js', f'data/pool_{COUNTRY}.json', f'data/verify_{COUNTRY}.json'])
+    if not os.environ.get('REBUILD'): run(['node', 'verify.js', f'data/pool_{COUNTRY}.json', f'data/verify_{COUNTRY}.json'])
     V = json.load(open(f'data/verify_{COUNTRY}.json')) if os.path.exists(f'data/verify_{COUNTRY}.json') else {}
     batch = 'Auto ' + date.today().isoformat()
     rows = []
