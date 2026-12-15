@@ -167,8 +167,8 @@ function sendFollowUps(budget) {
       const body =
         'Hi ' + name + ' team,\n\n' +
         'Just a quick follow-up on my email about ' + dom + '. I know you\'re busy, so I\'ll keep it short.\n\n' +
-        'I\'d be happy to put together a free homepage mock-up for you, so you can see what a modern, mobile-friendly ' +
-        'version of your site would look like - no cost and no obligation. And if we end up working together, the AI ' +
+        'Would you like a free homepage demo? I can design one for you, so you can see what a modern, mobile-friendly ' +
+        'version of your site would look like - no cost and no obligation. Just reply "demo". And if we end up working together, the AI ' +
         'chatbot is still yours as a complimentary gift.\n\n' +
         'You can see my recent work here: ' + CONFIG.PORTFOLIO + '\n\n' +
         'Would that be useful?\n\nBest regards,\nQazi Farhan\nFull-Stack Developer (websites & AI chatbots)\n' +
@@ -203,9 +203,17 @@ function checkReplies() {
       if (replies.length) {
         const msg = replies[0].getMessages().pop();
         const text = msg.getPlainBody().slice(0, 400);
-        const no = /no thanks|not interested|unsubscribe|remove me|stop/i.test(text);
-        sh.getRange(i + 2, COL.STATUS).setValue(no ? 'Not interested' : 'Replied');
+        const no = /no thanks|not interested|unsubscribe|remove me|\bstop\b/i.test(text);
+        const demo = !no && /\bdemo\b|mock-?up|send (it|me)|yes|interested|sure|show me|go ahead/i.test(text);
+        const status = no ? 'Not interested' : (demo ? 'Demo requested' : 'Replied');
+        sh.getRange(i + 2, COL.STATUS).setValue(status);
         sh.getRange(i + 2, COL.REPLY).setValue(stamp_() + ': ' + text.replace(/\s+/g, ' ').slice(0, 200));
+        if (!no) {  // tell Qazi straight away
+          GmailApp.sendEmail(CONFIG.SENDER, (demo ? 'DEMO REQUESTED: ' : 'New reply: ') + r[COL.NAME - 1],
+            r[COL.NAME - 1] + ' (' + r[COL.DOMAIN - 1] + ', ' + tab + ', row ' + (i + 2) + ') replied:\n\n' + text +
+            (demo ? '\n\nThey want a free homepage demo. Build it, then set Status to "Demo sent" in the sheet.' : ''),
+            { name: 'Outreach bot' });
+        }
         return;
       }
       const bounce = GmailApp.search('from:(mailer-daemon OR postmaster) "' + to + '" after:' + since, 0, 1);
@@ -260,6 +268,19 @@ function footer_(text) {
     C.soft + '">' + text + '</p>';
 }
 
+function demoBox_(name) {
+  const mail = 'mailto:' + CONFIG.SENDER + '?subject=' + encodeURIComponent('Yes, send me the free demo - ' + name) +
+    '&body=' + encodeURIComponent('Hi Qazi, yes please, I would like to see a free homepage demo for ' + name + '.');
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;border:1px solid ' +
+    C.line + ';border-radius:8px"><tr><td style="padding:18px 20px">' +
+    '<div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:' + C.accent +
+    ';margin-bottom:6px">Free demo, no obligation</div>' +
+    '<div style="font-size:15px;line-height:1.5;color:' + C.ink + ';margin-bottom:12px">Would you like to see what your new ' +
+    'website could look like? I can design a <b>free homepage demo for ' + esc_(name) + '</b> using your own photos and ' +
+    'details, before you decide anything. Just reply <b>"demo"</b> and I\'ll send it over within 2-3 days.</div>' +
+    btn_(mail, 'Yes, send me the free demo →', true) + '</td></tr></table>';
+}
+
 function firstHtml_(r) {
   const name = esc_(r[COL.NAME - 1]), dom = esc_(r[COL.DOMAIN - 1]), city = esc_(r[COL.CITY - 1]);
   const site = String(r[COL.SITE - 1] || '');
@@ -295,7 +316,8 @@ function firstHtml_(r) {
   }
   h += p_('I\'m Qazi Farhan, a full-stack developer. I build fast, modern, mobile-friendly websites for local businesses, with ' +
     feature + '.');
-  h += '<div style="margin:0 0 22px">' + btn_(CONFIG.PORTFOLIO, 'See my work', !concept) + '</div>';
+  h += '<div style="margin:0 0 22px">' + btn_(CONFIG.PORTFOLIO, 'See my work', false) + '</div>';
+  if (!concept) h += demoBox_(r[COL.NAME - 1]);
   h += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:#ecfdf5;' +
     'border:1px solid #a7f3d0;border-radius:8px"><tr>' +
     '<td style="padding:16px 0 16px 18px;vertical-align:top;font-size:24px;width:36px">🎁</td>' +
@@ -303,8 +325,9 @@ function firstHtml_(r) {
     '<b style="color:#065f46">Complimentary gift: your own AI chatbot</b><br>If we work together on your new website, I\'ll ' +
     'also build you an AI chatbot, free of charge. It answers customer questions about ' + bot + ' 24/7 and captures ' +
     'enquiries while you\'re busy.</td></tr></table>';
-  h += p_('<b>Would you be open to a quick 10-minute call this week?</b> Just reply to this email with a time that suits you.' +
-    (concept ? '' : ' I\'m also happy to send a free homepage mock-up first, so you can see the difference before deciding anything.'));
+  h += p_(concept
+    ? '<b>Would you be open to a quick 10-minute call this week?</b> Just reply to this email with a time that suits you.'
+    : 'Or if you prefer, we can have a quick 10-minute call this week. Just reply with a time that suits you.');
   h += p_('Best regards,', 'margin-bottom:6px');
   h += signature_();
   h += footer_('P.S. If this isn\'t of interest, just reply "no thanks" and I won\'t contact you again.');
@@ -316,12 +339,14 @@ function followHtml_(r) {
   const concept = String(r[COL.CONCEPT - 1] || '').trim();
   let h = p_('Hi ' + name + ' team,');
   h += p_('Just a quick follow-up on my email about <b>' + dom + '</b>. I know you\'re busy, so I\'ll keep it short.');
-  h += p_(concept
-    ? 'The homepage concept I made for you is still live, so you can have a look whenever you have a minute:'
-    : 'I\'d be happy to put together a free homepage mock-up for you, so you can see what a modern, mobile-friendly version ' +
-      'of your site would look like. There\'s no cost and no obligation.');
-  h += '<div style="margin:0 0 20px">' + (concept ? btn_(concept, 'View your homepage concept →', true) : '') +
-    btn_(CONFIG.PORTFOLIO, 'See my work', !concept) + '</div>';
+  if (concept) {
+    h += p_('The homepage concept I made for you is still live, so you can have a look whenever you have a minute:');
+    h += '<div style="margin:0 0 20px">' + btn_(concept, 'View your homepage concept →', true) +
+      btn_(CONFIG.PORTFOLIO, 'See my work', false) + '</div>';
+  } else {
+    h += demoBox_(r[COL.NAME - 1]);
+    h += '<div style="margin:0 0 20px">' + btn_(CONFIG.PORTFOLIO, 'See my work', false) + '</div>';
+  }
   h += p_('And if we end up working together, the <b>AI chatbot is still yours as a complimentary gift</b>.');
   h += p_('Would that be useful?');
   h += p_('Best regards,', 'margin-bottom:6px');
