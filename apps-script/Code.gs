@@ -200,7 +200,12 @@ function checkReplies() {
       const to = firstEmail_(r[COL.EMAIL - 1]);
       if (!to || !r[COL.EMAILED_ON - 1]) return;
       const since = Utilities.formatDate(toDate_(r[COL.EMAILED_ON - 1]), 'Europe/London', 'yyyy/MM/dd');
-      const replies = GmailApp.search('from:' + to + ' after:' + since, 0, 1);
+      // Owners often reply from a personal address (e.g. Gmail on their phone), so also match the
+      // business name in the subject: the demo button and normal replies both carry it.
+      const nm = String(r[COL.NAME - 1] || '').replace(/["()]/g, ' ').trim();
+      const q = '(from:' + to + (nm ? ' OR subject:"' + nm + '"' : '') + ')' +
+        ' -from:me -from:mailer-daemon -from:postmaster after:' + since;
+      const replies = GmailApp.search(q, 0, 1);
       if (replies.length) {
         const msg = replies[0].getMessages().pop();
         const text = msg.getPlainBody().slice(0, 400);
@@ -208,10 +213,11 @@ function checkReplies() {
         const demo = !no && /\bdemo\b|mock-?up|send (it|me)|yes|interested|sure|show me|go ahead/i.test(text);
         const status = no ? 'Not interested' : (demo ? 'Demo requested' : 'Replied');
         sh.getRange(i + 2, COL.STATUS).setValue(status);
-        sh.getRange(i + 2, COL.REPLY).setValue(stamp_() + ': ' + text.replace(/\s+/g, ' ').slice(0, 200));
+        const from = msg.getFrom();
+        sh.getRange(i + 2, COL.REPLY).setValue(stamp_() + ' (from ' + from + '): ' + text.replace(/\s+/g, ' ').slice(0, 200));
         if (!no) {  // tell Qazi straight away
           GmailApp.sendEmail(CONFIG.SENDER, (demo ? 'DEMO REQUESTED: ' : 'New reply: ') + r[COL.NAME - 1],
-            r[COL.NAME - 1] + ' (' + r[COL.DOMAIN - 1] + ', ' + tab + ', row ' + (i + 2) + ') replied:\n\n' + text +
+            r[COL.NAME - 1] + ' (' + r[COL.DOMAIN - 1] + ', ' + tab + ', row ' + (i + 2) + ') replied from ' + from + ':\n\n' + text +
             (demo ? '\n\nThey want a free homepage demo. Build it, then set Status to "Demo sent" in the sheet.' : ''),
             { name: 'Outreach bot' });
         }
