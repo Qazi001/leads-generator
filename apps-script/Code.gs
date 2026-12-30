@@ -208,9 +208,10 @@ function checkReplies() {
       const replies = GmailApp.search(q, 0, 1);
       if (replies.length) {
         const msg = replies[0].getMessages().pop();
-        const text = msg.getPlainBody().slice(0, 400);
-        const no = /no thanks|not interested|unsubscribe|remove me|\bstop\b/i.test(text);
-        const demo = !no && /\bdemo\b|mock-?up|send (it|me)|yes|interested|sure|show me|go ahead/i.test(text);
+        const text = replyOnly_(msg.getPlainBody()).slice(0, 400);
+        const subj = msg.getSubject() || '';
+        const no = NO_RE.test(text);
+        const demo = !no && (DEMO_RE.test(text) || /send me the free demo/i.test(subj));
         const status = no ? 'Not interested' : (demo ? 'Demo requested' : 'Replied');
         sh.getRange(i + 2, COL.STATUS).setValue(status);
         const from = msg.getFrom();
@@ -230,6 +231,25 @@ function checkReplies() {
       }
     });
   });
+}
+
+// Reply classification. Only the client's own words are checked: the quoted copy of our email
+// below their reply also says "free demo", so it must be cut off first.
+const NO_RE = /\bno\b[ ,.!]*thank|not interested|not at this time|not right now|no need|not looking|we('| a)re (good|all set|fine|happy|ok)|all set|pass on this|unsubscribe|remove (me|us)|\bstop\b|do ?n[o']?t (email|contact|need|want)|no longer|\bnope\b/i;
+const DEMO_RE = /\bdemo\b|mock-?up|send (it|me|one|over)|\byes\b|interested|\bsure\b|show me|go ahead|let'?s see|sounds good|please do/i;
+
+function replyOnly_(body) {
+  const lines = String(body || '').split(/\r?\n/);
+  const out = [];
+  for (const l of lines) {
+    if (/^\s*>/.test(l)) break;                                   // quoted text
+    if (/^\s*On .{4,200}wrote:\s*$/i.test(l)) break;              // "On <date>, X wrote:"
+    if (/^\s*-{2,}\s*(Original|Forwarded) Message/i.test(l)) break;
+    if (/^\s*From:\s.+/i.test(l) && out.length) break;            // Outlook-style header
+    if (/^\s*Sent from my /i.test(l)) break;
+    out.push(l);
+  }
+  return out.join('\n').trim();
 }
 
 // ---------- email design (HTML) ----------
